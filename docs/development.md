@@ -54,9 +54,11 @@ The verifier builds the library, packs the ESM, types, and CSS, and installs tha
 
 Both suites accept `WEAR_CHROMIUM` to reuse a compatible executable and `WEAR_ARTIFACTS` to override the screenshot directory. They model 192dp and 240dp round screens and host zoom with an externally transformed iframe. The catalog covers touch targets, split events, disabled controls, radio groups, keyboard and rotary behavior, dates, dialog focus, paging, virtual rows, and swipe actions. For manual checks, the preview accepts `?scale=0.8&text=1.35&dir=rtl`.
 
-## CI and merge checks
+## CI and direct pushes
 
-The CI workflow runs for pull requests targeting `main` and pushes to `main`. Configure the **Verify package** job from the **CI** workflow as the required check on `main` after the first run. It covers the frozen root install, type-check, unit tests, packed consumer build and both browser suites.
+The `main` ruleset allows direct fast-forward pushes and blocks branch deletion and force pushes. Pull requests and successful status checks are not required before a push. Run the local verification commands above before pushing.
+
+The CI workflow runs for pull requests targeting `main` and pushes to `main`. Its **Verify package** job covers the frozen root install, type-check, unit tests, packed consumer build and both browser suites. Wait for the pushed commit's successful CI result before publishing its npm archive.
 
 After a successful run, download the `wear-m3e-vue-package` artifact from that run's summary. It contains the same `.tgz` the consumer installed and a `SHA256SUMS` file. From the extracted artifact directory, run `sha256sum -c SHA256SUMS` before installing it. CI artifacts are retained for 14 days.
 
