@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
-import { clamp, gestureAxis, normalizedPage, swipePage } from "../geometry";
+import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from "vue";
+import { clamp, gestureAxis, normalizedPage, swipePage, wearEasing } from "../geometry";
 import type { WearDirection, WearPage, WearPagerLabels } from "../types";
+import { pagerKey } from "../context";
+import { useReducedMotion } from "../motion";
 import WearPageIndicator from "./WearPageIndicator.vue";
 
 const props = withDefaults(
@@ -29,7 +31,10 @@ const emit = defineEmits<{
 }>();
 const root = ref<HTMLElement>();
 const internal = ref(0);
-const shift = ref(0);
+const position = ref(props.modelValue ?? 0);
+const reduceMotion = useReducedMotion();
+provide(pagerKey, true);
+let animation = 0;
 const dragging = ref(false);
 const direction = ref<WearDirection>("ltr");
 const width = ref(1);
@@ -40,9 +45,7 @@ const vertical = computed(() => props.orientation === "vertical");
 const sign = computed(() =>
   !vertical.value && direction.value === "rtl" ? -1 : 1,
 );
-const progress = computed(
-  () => current.value - (shift.value / width.value) * sign.value,
-);
+const progress = computed(() => position.value);
 const announcement = computed(() => {
   const page = props.pages[current.value];
   if (!page) return "";
@@ -61,6 +64,7 @@ let finger: {
   y: number;
   started: number;
   unit: number;
+  page: number;
   axis: "x" | null;
 } | null = null;
 
@@ -74,8 +78,28 @@ function readDirection() {
 function reset() {
   finger = null;
   dragging.value = false;
-  shift.value = 0;
+  settle(current.value);
 }
+
+function settle(target: number) {
+  cancelAnimationFrame(animation);
+  if (reduceMotion.value) {
+    position.value = target;
+    return;
+  }
+  const from = position.value;
+  const started = performance.now();
+  function frame(now: number) {
+    const fraction = Math.min(1, (now - started) / 350);
+    position.value = from + (target - from) * wearEasing(fraction, 0.2, 1);
+    if (fraction < 1) animation = requestAnimationFrame(frame);
+  }
+  animation = requestAnimationFrame(frame);
+}
+onUnmounted(() => cancelAnimationFrame(animation));
+watch(reduceMotion, (reduced) => {
+  if (reduced) reset();
+});
 
 function select(index: number) {
   const to = normalizedPage(index, props.pages.length);
@@ -110,13 +134,14 @@ watch(
 onMounted(readDirection);
 
 function pageStyle(index: number) {
-  const offset = (index - current.value) * sign.value;
+  const offset = (index - position.value) * sign.value;
+  const fraction = Math.min(1, Math.abs(index - position.value));
+  const pivot = offset < 0 ? "100%" : "0%";
   return {
-    "--wear-page-shift": `calc(${offset * 100}% + ${shift.value}px)`,
-    "--wear-page-scale": Math.max(
-      0.92,
-      1 - Math.abs(index - progress.value) * 0.08,
-    ),
+    "--wear-page-shift": `${offset * 100}%`,
+    "--wear-page-scale": reduceMotion.value ? 1 : 1 - fraction * 0.45,
+    "--wear-page-scrim": reduceMotion.value ? 0 : fraction * 0.5,
+    "--wear-page-origin": vertical.value ? `50% ${pivot}` : `${pivot} 50%`,
   };
 }
 
@@ -151,6 +176,7 @@ function begin(event: TouchEvent) {
   )
     return;
 
+  cancelAnimationFrame(animation);
   width.value = vertical.value ? rect.height : rect.width;
   finger = {
     id: point.identifier,
@@ -158,25 +184,39 @@ function begin(event: TouchEvent) {
     y: point.clientY,
     started: event.timeStamp,
     unit,
+    page: position.value,
     axis: null,
   };
 }
 
-function move(event: TouchEvent) {
+function move(event: TouchEvent | PointerEvent) {
   if (!finger) return;
-  if (event.touches.length !== 1) {
+  const touchEvent = "touches" in event;
+  if (touchEvent && event.touches.length !== 1) {
     reset();
     return;
   }
 
-  const point = event.touches[0];
-  if (point.identifier !== finger.id) return;
+  if (!touchEvent && event.pointerType !== "touch") return;
+  const point = touchEvent ? event.touches[0] : event;
+  if ("identifier" in point && point.identifier !== finger.id) return;
   const dx = vertical.value
     ? point.clientY - finger.y
     : point.clientX - finger.x;
   const dy = vertical.value
     ? point.clientX - finger.x
     : point.clientY - finger.y;
+  const forward = dx * sign.value < 0;
+  // Android can make later moves non-cancelable after its first scroll-slop
+  // event. Reserve an available horizontal drag before our scaled slop is met.
+  if (
+    finger.axis === null &&
+    !vertical.value &&
+    Math.abs(dx) > Math.abs(dy) * 1.3 &&
+    (forward ? current.value < props.pages.length - 1 : current.value > 0) &&
+    event.cancelable
+  )
+    event.preventDefault();
   const axis = finger.axis ?? gestureAxis(dx, dy, 8 * finger.unit);
   if (axis === "y" || (axis === "x" && !event.cancelable)) {
     reset();
@@ -197,7 +237,6 @@ function move(event: TouchEvent) {
     }
   }
 
-  const forward = dx * sign.value < 0;
   if (
     finger.axis === null &&
     (forward ? current.value === props.pages.length - 1 : current.value === 0)
@@ -209,7 +248,7 @@ function move(event: TouchEvent) {
   event.preventDefault();
   finger.axis = "x";
   dragging.value = true;
-  shift.value = clamp(dx, -width.value, width.value);
+  position.value = clamp(finger.page - dx / width.value * sign.value, 0, props.pages.length - 1);
 }
 
 function end(event: TouchEvent) {
@@ -228,8 +267,13 @@ function end(event: TouchEvent) {
           finger.unit,
         )
       : 0;
-  reset();
-  if (step) select(current.value + step);
+  finger = null;
+  dragging.value = false;
+  if (step) {
+    select(current.value + step);
+    return;
+  }
+  settle(current.value);
 }
 
 function key(event: KeyboardEvent) {
@@ -276,6 +320,7 @@ function key(event: KeyboardEvent) {
     tabindex="0"
     :data-dragging="dragging"
     @touchstart.passive="begin"
+    @pointermove="move"
     @touchmove="move"
     @touchend.passive="end"
     @touchcancel.passive="reset"
@@ -311,7 +356,7 @@ function key(event: KeyboardEvent) {
       :style="pageStyle(index)"
       tabindex="-1"
     >
-      <slot :name="page.id" :active="index === current" />
+      <slot :name="page.id" :active="index === current" :progress="index - progress" />
     </section>
     <div
       class="wear-visually-hidden"

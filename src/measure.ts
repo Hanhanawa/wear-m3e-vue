@@ -50,8 +50,8 @@ export function useLogicalSize(target: Ref<Element | undefined>): LogicalSize {
    */
   function apply(boxWidth: number, boxHeight: number, node: Element) {
     const scale = unitScale(node);
-    if (boxWidth > 0) width.value = boxWidth * scale;
-    if (boxHeight > 0) height.value = boxHeight * scale;
+    width.value = boxWidth * scale;
+    height.value = boxHeight * scale;
   }
 
   function read(node: Element) {

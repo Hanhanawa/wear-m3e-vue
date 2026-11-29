@@ -42,30 +42,45 @@ interface ItemGeometry {
   edgeScale: number;
 }
 
+/** CubicBezierEasing with y control points 0 and 1, used by the Wear specs. */
+export function wearEasing(progress: number, x1 = 0.3, x2 = 0.7): number {
+  const x = clamp(progress, 0, 1);
+  if (x === 0 || x === 1) return x;
+  let low = 0;
+  let high = 1;
+  for (let iteration = 0; iteration < 18; iteration += 1) {
+    const t = (low + high) / 2;
+    const at = 3 * (1 - t) ** 2 * t * x1 + 3 * (1 - t) * t * t * x2 + t ** 3;
+    if (at < x) low = t;
+    if (at >= x) high = t;
+  }
+  const t = (low + high) / 2;
+  return 3 * (1 - t) * t * t + t ** 3;
+}
+
+/** ResponsiveTransformationSpec.kt:480-505; inputs are pre-transform dp. */
+export function listTransformation(top: number, height: number, viewport: number, diameter: number, edgeScale?: number) {
+  const screen = clamp((diameter - 192) / 48, 0, 1);
+  const relativeHeight = height / viewport;
+  const minHeight = 0.2 - 0.05 * screen;
+  const maxHeight = 0.6 - 0.15 * screen;
+  const sizeRatio = clamp((relativeHeight - minHeight) / (maxHeight - minHeight), 0, 1);
+  const zone = Math.min(0.35 + 0.05 * screen + 0.2 * sizeRatio, (1 + relativeHeight) / 2);
+  const progress = Math.min((top + height) / viewport, 1 - top / viewport) / zone;
+  const eased = wearEasing(progress);
+  const edge = edgeScale ?? 0.7 - 0.1 * screen;
+  const scale = edge + (1 - edge) * eased;
+  return { scale, alpha: 0.5 + 0.5 * eased, height: height * scale };
+}
+
 export function itemScale({
   center,
   height,
-  width,
   diameter,
   edgeScale,
 }: ItemGeometry): number {
-  if (diameter <= 0 || width <= 0) return 1;
-
-  const radius = diameter / 2;
-  const distance = Math.abs(center - radius);
-  const progress = clamp((distance / radius - 0.28) / 0.63, 0, 1);
-  const easing = progress * progress * (3 - 2 * progress);
-  const scale = 1 - (1 - clamp(edgeScale, 0.5, 1)) * easing;
-  // Fit the inset content bounds inside the circle at the final scale.
-  // Rounded corners can safely extend past that inset.
-  const halfWidth = width * 0.44;
-  const halfHeight = height * 0.44;
-  const a = halfWidth ** 2 + halfHeight ** 2;
-  const b = 2 * distance * halfHeight;
-  const c = distance ** 2 - (radius * 0.98) ** 2;
-  const fittedScale =
-    (-b + Math.sqrt(Math.max(0, b * b - 4 * a * c))) / (2 * a);
-  return Math.min(scale, clamp(fittedScale, 0.5, 1));
+  if (diameter <= 0) return 1;
+  return listTransformation(center - height / 2, height, diameter, diameter, edgeScale).scale;
 }
 
 /**

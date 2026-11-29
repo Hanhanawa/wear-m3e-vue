@@ -34,7 +34,7 @@ const segments = computed(() =>
   props.segmented
     ? Math.min(
         wearProgress.sliderMaxSegmentSteps,
-        Math.max(1, Math.round((max.value - min.value) / step.value)),
+        Math.max(0, Math.round((max.value - min.value) / step.value) - 1),
       )
     : 1,
 );
@@ -79,9 +79,11 @@ function input(event: Event) {
       class="wear-slider-track"
       :style="{
         '--wear-range-progress': `${ratio * 100}%`,
+        '--wear-range-ratio': ratio,
         '--wear-range-segments': segments,
       }"
       :data-segmented="segmented"
+      :data-empty="ratio === 0"
       @click.stop
     >
       <span class="wear-slider-bar" aria-hidden="true" />

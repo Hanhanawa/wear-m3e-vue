@@ -38,10 +38,10 @@ additional 1.8.0-alpha04 source as a reference.
 | `Slider.kt`, `Stepper.kt`, `Picker.kt`, `PickerGroup.kt`, `DatePicker.kt`, `TimePicker.kt`                                                            | Wear plus/minus controls, segmented progress, keyboard and host rotary handling, snapping wheel lists, date rollover and 12/24-hour values. `WearPickerScreen` composes the wheels with title and edge confirmation. |
 | `Dialog.kt`, `AlertDialog.kt`, `ConfirmationDialog.kt`, `OpenOnPhoneDialog.kt`                                                                        | Native browser modal lifecycle, round frame clipping, focus restoration, content/action slots and success/failure/phone artwork. Actual phone handoff belongs to the application.                                    |
 | `CircularProgressIndicator.kt`, `LinearProgressIndicator.kt`, `ArcProgressIndicator.kt`, `SegmentedCircularProgressIndicator.kt`, `LevelIndicator.kt` | Each family keeps its own drawing contract in `src/arcs.ts`: cap gaps computed as `2·asin((stroke+gap)/(D−stroke))` with `gap = stroke/3`, separate track and active pieces with sub-gap segments degrading to a shrinking dot and a merged gap at completion, per-segment round caps instead of a dash mask, a 12/8 dp linear bar with its endpoint dot and 4 dp fade, and a 72° level arc on the start side growing from the bottom with a screen-derived radius. Indeterminate rotation follows the native 5000 ms keyframe structure. A linear or level indicator with no value is a Web extension, not a native API.                                                                                                                       |
-| `TransformingLazyColumn.kt`, `ResponsiveTransformationSpec.kt`                                                                                        | Edge transformation now follows the spec values (container scale 0.7 at 192 dp and 0.6 at 240, container and content alpha reaching 0.5 at the edge, one reduced-motion state shared by CSS and geometry) plus a measured virtual list with stable keys and overscan. Rows are still placed at their untransformed height, so `getTransformedHeight`'s layout participation, scroll anchoring and virtual spacers remain open.                                            |
+| `TransformingLazyColumn.kt`, `ResponsiveTransformationSpec.kt`                                                                                        | Edge transformation uses the native transition areas with a gentler Web default scale of 0.9; the native reference values are 0.7 at 192dp and 0.6 at 240dp. Container and content alpha reach 0.5 at the edge, with one reduced-motion state shared by CSS and geometry plus a measured virtual list with stable keys and overscan. Rows now participate in layout at their transformed height, retain a visible anchor and use scaled virtual spacers. Interactive surface rows reserve a 48dp minimum hit region as a Web adaptation.                                            |
 | [Wear Material 3 `ScrollIndicator`](https://developer.android.com/reference/kotlin/androidx/wear/compose/material3/ScrollIndicator.composable), AndroidX 1.7.2 `ScrollIndicator.kt` | A short, edge-aligned arc with separate track segments and a 3 dp gap around the thumb. Thumb size uses the browser's viewport-to-content ratio, bounded to 30–70%. CSS LCH approximates the native theme tones. |
-| `PagerScaffold.kt`, `PageIndicator.kt`, foundation `Pager.kt`                                                                                         | Horizontal and vertical touch paging, state-preserving panels, inert inactive pages, keyboard navigation and arc indicators. Wheel input continues to belong to scrolling controls.                                  |
-| `SwipeToReveal.kt`, `SwipeToDismissBox.kt`, `SwipeDismissableSceneStrategy.kt`                                                                        | Touch reveal/dismiss, accessible action alternatives, undo state and a Vue navigation stack. Application navigation can synchronize its route stack with `v-model`.                                                  |
+| `PagerScaffold.kt`, `PageIndicator.kt`, foundation `Pager.kt`                                                                                         | Horizontal and vertical touch paging with continuous 1-to-0.55 scale, direction-dependent pivots and scrim up to 0.5; state-preserving panels, inert inactive pages, keyboard navigation and arc indicators. Web easing approximates the native spring timing. Wheel input continues to belong to scrolling controls.                                  |
+| `SwipeToReveal.kt`, `SwipeToDismissBox.kt`, `SwipeDismissableSceneStrategy.kt`                                                                        | Touch reveal/dismiss, accessible action alternatives, undo state and a Vue navigation stack. Navigation uses the slide/scale/fade endpoints in Navigation3 `PredictiveBackScene.kt`; dismissal completes or cancels from the current drag position. Application navigation can synchronize its route stack with `v-model`.                                                  |
 | `CurvedLayout.kt`, `CurvedText.kt`, `TimeText.kt`                                                                                                     | Arc text paths and angular/radial positioning for ordinary children. Native font warping and dynamic font registry behavior are approximated with SVG text and CSS transitions.                                      |
 | `LocalAmbientModeManager.kt`, `OneHandedGesture*Indicator.kt`, `rotaryScrollable`                                                                     | Host-driven ambient state, minute ticks, gesture indicators and custom-event input integration. Native lifecycle and hardware discovery require an embedding host.                                                   |
 
@@ -57,3 +57,27 @@ are now met and measured, which remain approximations, and which are open. The
 component family coverage describes browser behavior, with actual-device motion
 fidelity, haptics, system accessibility and power behavior requiring Wear OS
 testing. No native golden comparison or device run has been performed.
+
+`src/edge.ts` adapts `ShapeHelper` and `EdgeButtonShape` from the Apache-2.0
+AndroidX Wear Compose Material 3 1.7.2 `EdgeButton.kt`: the tangent-connected
+outline, content window, four size tiers and height-dependent fades.
+`src/geometry.ts` implements the transition areas and easing from
+`lazy/ResponsiveTransformationSpec.kt`; DOM placement preserves a visible anchor.
+
+`src/press.ts` follows `Ripple.kt` pressed alpha (0.10) and the bounded press
+indications used by `Button.kt`, `Card.kt` and split selection controls. Picker
+columns use `Picker.kt`'s 0.45 edge scale and 0.33 gradient with active-column
+colors from the Date/Time tokens. Dialog shape dimensions and color roles come
+from `AlertDialog.kt`, `ConfirmationDialog.kt` and `OpenOnPhoneDialog.kt` in 1.7.2.
+Alert action SVG paths are adapted from the same release's Apache-2.0
+`internal/Icons.kt` (`Check` and `Close`). The Web pair layout follows the supplied
+visual reference: one centered message/action group, 16dp action spacing, and a
+128dp width cap for titles with an icon, rather than the native fixed-footer variant.
+`WearSwipeToReveal.vue` uses 64/130dp anchors and the source's action/icon fade
+fractions; it retains a Web actions/close button and localized swipe direction.
+`WearPullToRefresh.vue` adapts the distance, tension, arrow and settle equations
+from the Apache-2.0 `PullToRefresh.kt` in 1.8.0-alpha04 (34dp threshold, 0.5 drag
+multiplier, 68dp indicator travel). Confirmation icon final-frame paths are adapted from the Apache-2.0 1.7.2 AAR
+resources `wear_m3c_check_animation.xml`, `wear_m3c_failure_animation.xml` and
+`wear_m3c_open_on_phone_animation.xml`. Path morph timing and spring curves
+remain approximated by SVG, CSS and browser animation.

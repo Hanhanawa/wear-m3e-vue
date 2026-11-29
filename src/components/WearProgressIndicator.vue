@@ -144,15 +144,15 @@ type Piece = {
   role: "active" | "track" | "overflow";
 };
 
-function piece(segment: IndicatorSegment, role: Piece["role"]): Piece | null {
+function piece(segment: IndicatorSegment, role: Piece["role"], radius = arcRadius.value): Piece | null {
   if (segment.kind === "dot") {
     if (segment.radius <= 0 || segment.opacity <= 0) return null;
     const angle = (segment.angle * Math.PI) / 180;
     return {
       d: null,
       dot: {
-        x: center.value[0] + arcRadius.value * Math.cos(angle),
-        y: center.value[1] + arcRadius.value * Math.sin(angle),
+        x: center.value[0] + radius * Math.cos(angle),
+        y: center.value[1] + radius * Math.sin(angle),
         r: segment.radius,
         opacity: segment.opacity,
       },
@@ -160,7 +160,7 @@ function piece(segment: IndicatorSegment, role: Piece["role"]): Piece | null {
     };
   }
   if (segment.sweep <= 0) return null;
-  const d = segmentPath(segment, center.value, arcRadius.value);
+  const d = segmentPath(segment, center.value, radius);
   return d ? { d, dot: null, role } : null;
 }
 
@@ -219,8 +219,8 @@ const pieces = computed<Piece[]>(() => {
       fraction: fraction.value,
       reverse: props.reverse,
     });
-    list.push(piece(geometry.track, "track"));
-    if (fraction.value > 0) list.push(piece(geometry.active, "active"));
+    list.push(piece(geometry.track, "track", geometry.radius));
+    if (fraction.value > 0) list.push(piece(geometry.active, "active", geometry.radius));
     return list.filter((entry): entry is Piece => !!entry);
   }
 

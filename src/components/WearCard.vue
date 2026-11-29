@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useWearPress } from "../press";
 /**
  * Cards.
  *
@@ -10,7 +11,7 @@
  * native's image *background* with its contrast handling is a different
  * feature and is not claimed here.
  */
-withDefaults(
+const props = withDefaults(
   defineProps<{
     variant?: "filled" | "tonal" | "outlined";
     layout?: "standard" | "title" | "app";
@@ -19,10 +20,12 @@ withDefaults(
   }>(),
   { variant: "tonal", layout: "standard" },
 );
+const press = useWearPress(() => !!props.actionable && !props.disabled);
 </script>
 
 <template>
   <component
+    v-on="press"
     :is="actionable ? 'button' : 'article'"
     class="wear-surface wear-card"
     :data-variant="variant"

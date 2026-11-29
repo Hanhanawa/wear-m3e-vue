@@ -11,6 +11,7 @@ withDefaults(
     confirmDisabled?: boolean;
     dismissOnEscape?: boolean;
     edge?: boolean;
+    layout?: "pair" | "stack";
   }>(),
   {
     confirmLabel: "Confirm",
@@ -22,8 +23,8 @@ const emit = defineEmits<{ confirm: []; cancel: [] }>();
 
 function finish(confirmed: boolean) {
   open.value = false;
-  if (confirmed) emit("confirm");
-  else emit("cancel");
+  if (confirmed) { emit("confirm"); return; }
+  emit("cancel");
 }
 </script>
 
@@ -41,12 +42,14 @@ function finish(confirmed: boolean) {
         :cancel-label="cancelLabel"
         :confirm-disabled="confirmDisabled"
         :edge="edge"
+        :layout="layout"
         @confirm="finish(true)"
         @cancel="finish(false)"
       >
         <template v-if="$slots.title" #title><slot name="title" /></template>
         <template v-if="$slots.icon" #icon><slot name="icon" /></template>
-        <slot v-if="$slots.default" />
+        <template v-if="$slots.confirmIcon" #confirmIcon><slot name="confirmIcon" /></template>
+        <template v-if="$slots.default" #default><slot /></template>
       </WearAlertDialogContent>
     </template>
   </WearDialog>

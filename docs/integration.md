@@ -78,6 +78,23 @@ physical scaling. The generic dialog's `content` slot receives `titleId` and
 
 ## Host input and lifecycle
 
+When Android owns edge-back gestures, set `swipe-enabled="false"` on
+`WearNavigation` or `WearSwipeToDismissBox`. This disables touch dismissal while
+keeping the back button and Escape available. `WearNavigation` also accepts
+`show-back-button="false"` when the screen supplies its own labeled back action.
+Keep the navigation model synchronized with browser history so Android's
+`WebView.goBack()` and page buttons restore the same screen. A controlled
+`update:modelValue` handler can request `history.back()` and apply the model on
+`popstate`.
+
+BakaSU's Wear WebView exposes `wearWebUi.getEnvironment()`, returning JSON
+`{ "version": 1, "scale": 0.6, "round": true }`. Read it before mounting and
+listen for `wear-environment-change` (the same object in `event.detail`) when
+zoom or shape changes. Pass `scale` to `host-scale` and `round` to `round`.
+The host already applies the user's text zoom, so leave `font-scale` at `1`.
+Its crown already generates wheel input; do not dispatch it a second time as
+`wear-rotary`. The host owns the downward pull at the top of a list.
+
 `dispatchWearRotary(element, delta)` dispatches CSS-pixel rotary input to a list,
 picker, slider or stepper. Lists consume the pixel delta; pickers and range
 controls consume its direction as one step. `dispatchWearGesture(element, action)`

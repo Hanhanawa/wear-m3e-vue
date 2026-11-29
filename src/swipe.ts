@@ -60,18 +60,20 @@ export function useWearSwipe(
       axis: null,
     };
   }
-  function move(event: TouchEvent) {
+  function move(event: TouchEvent | PointerEvent) {
+    const touchEvent = "touches" in event;
     if (
       !start ||
       event.defaultPrevented ||
-      event.touches.length !== 1 ||
+      (touchEvent && event.touches.length !== 1) ||
       !options.enabled()
     ) {
       reset();
       return;
     }
-    const touch = event.touches[0];
-    if (touch.identifier !== start.id) return;
+    if (!touchEvent && event.pointerType !== "touch") return;
+    const touch = touchEvent ? event.touches[0] : event;
+    if (touchEvent && (touch as Touch).identifier !== start.id) return;
     const horizontal = (touch.clientX - start.x) / start.scale;
     const vertical = (touch.clientY - start.y) / start.scale;
     const axis = start.axis ?? gestureAxis(horizontal, vertical, 8);

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from "vue";
+import { computed, onUnmounted, ref, watch } from "vue";
 import {
   WearScaffold,
   WearMaterialTheme,
@@ -156,6 +156,10 @@ const date = ref("2024-01-31");
 const time = ref("23:58:30");
 const duration = ref(3661);
 const dialog = ref("");
+const alertVariant = ref("alert");
+watch(dialog, value => {
+  if (["alert", "alert-edge", "alert-stack"].includes(value)) alertVariant.value = value;
+});
 const confirmed = ref(0);
 const horizontal = ref(0);
 const vertical = ref(0);
@@ -632,6 +636,21 @@ onUnmounted(() => {
                 ></WearListItem
               >
               <WearListItem
+                ><WearFilledTonalButton @click="dialog = 'alert-location'"
+                  >Location access</WearFilledTonalButton
+                ></WearListItem
+              >
+              <WearListItem
+                ><WearFilledTonalButton @click="dialog = 'alert-edge'"
+                  >Edge confirmation</WearFilledTonalButton
+                ></WearListItem
+              >
+              <WearListItem
+                ><WearFilledTonalButton @click="dialog = 'alert-stack'"
+                  >Stacked actions</WearFilledTonalButton
+                ></WearListItem
+              >
+              <WearListItem
                 ><WearFilledTonalButton @click="dialog = 'success'"
                   >Success</WearFilledTonalButton
                 ></WearListItem
@@ -873,13 +892,37 @@ onUnmounted(() => {
       </WearNavigation>
 
       <WearAlertDialog
-        :model-value="dialog === 'alert'"
+        :model-value="['alert', 'alert-edge', 'alert-stack'].includes(dialog)"
+        :edge="alertVariant === 'alert-edge'"
+        :layout="alertVariant === 'alert-stack' ? 'stack' : 'pair'"
         title="Save changes?"
         confirm-label="Save changes"
         @update:model-value="!$event && (dialog = '')"
         @confirm="confirmed++"
-        >Your updated settings will apply to this watch.</WearAlertDialog
       >
+        Your updated settings will apply to this watch.
+        <template v-if="alertVariant === 'alert-edge'" #confirmIcon>
+          <svg viewBox="0 0 960 960" fill="currentColor" focusable="false">
+            <path d="M382 597.87 L716.7 263.17 Q730.37 249.5 748.76 249.5 Q767.15 249.5 780.83 263.17 Q794.5 276.85 794.5 295.62
+              Q794.5 314.39 780.83 328.07 L414.07 695.59 Q400.39 709.26 382 709.26 Q363.61 709.26 349.93 695.59 L178.41
+              524.07 Q164.74 510.39 165.12 491.62 Q165.5 472.85 179.17 459.17 Q192.85 445.5 211.62 445.5 Q230.39 445.5
+              244.07 459.17 L382 597.87 Z" />
+          </svg>
+        </template>
+      </WearAlertDialog>
+      <WearAlertDialog
+        :model-value="dialog === 'alert-location'"
+        title="Give Maps access to your location?"
+        confirm-label="Allow location access"
+        cancel-label="Deny location access"
+        @update:model-value="!$event && (dialog = '')"
+      >
+        <template #icon>
+          <svg viewBox="0 0 24 24" fill="currentColor" focusable="false">
+            <path fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 6a1 1 0 0 1 2 0v4a1 1 0 0 1-2 0V8Zm1 7a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z" />
+          </svg>
+        </template>
+      </WearAlertDialog>
       <WearSuccessConfirmationDialog
         :model-value="dialog === 'success'"
         title="Saved"

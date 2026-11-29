@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { inject, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { clamp, itemScale } from "../geometry";
-import { appKey, reduceMotionKey, screenKey } from "../context";
+import { listTransformation } from "../geometry";
+import { appKey, screenKey } from "../context";
 import { useWearRotary } from "../input";
 import { unitScale } from "../measure";
-import { screenScaled, wearProgress } from "../tokens";
+import { useReducedMotion } from "../motion";
+import { wearProgress } from "../tokens";
 import type { WearScrollInfo } from "../types";
 import WearScrollIndicator from "./WearScrollIndicator.vue";
 
@@ -12,28 +13,29 @@ const props = withDefaults(
   defineProps<{
     label?: string;
     /**
-     * Scale a row reaches at the edge of the screen. Left unset it follows the
-     * native spec, which is 0.7 on a 192 dp watch and 0.6 on a 240 dp one
-     * (ResponsiveTransformationSpec.kt:102, :169) rather than one fixed 0.73.
+     * Scale a row reaches at the edge. Defaults to 0.9 for a subtle effect;
+     * pass a lower value for a stronger transformation.
      */
     edgeScale?: number;
     transform?: boolean;
     indicator?: boolean;
     snap?: boolean;
   }>(),
-  { edgeScale: undefined, transform: true, indicator: true },
+  { edgeScale: wearProgress.listDefaultEdgeScale, transform: true, indicator: true },
 );
 
 const emit = defineEmits<{ scrollInfo: [value: WearScrollInfo] }>();
 const screen = inject(screenKey, null);
 const app = inject(appKey, null);
 /** Theme property or system preference: geometry must honour both. */
-const themeReduceMotion = inject(reduceMotionKey, null);
+const reduceMotion = useReducedMotion();
 
 const viewport = ref<HTMLElement>();
 const track = ref<HTMLElement>();
 const scroll = ref<WearScrollInfo>();
-let media: MediaQueryList | undefined;
+const positions = new Map<HTMLElement, { top: number; height: number }>();
+const observed = new Set<Element>();
+let lastScroll = 0;
 let resize: ResizeObserver | undefined;
 let mutation: MutationObserver | undefined;
 let tick = 0;
@@ -42,65 +44,91 @@ function transformItems() {
   tick = 0;
   if (!viewport.value || !track.value) return;
   const el = viewport.value;
-  const frame = el.getBoundingClientRect();
-  const scrollHeight = el.scrollHeight;
-  const maxScroll = scrollHeight - el.clientHeight;
+  const dpScale = unitScale(el);
+  const diameter = app?.diameter.value || el.clientHeight * dpScale;
+  const shouldTransform = props.transform && !reduceMotion.value &&
+    el.closest(".wear-frame")?.getAttribute("data-round") !== "false";
+  const delta = el.scrollTop - lastScroll;
+  const atStart = el.scrollTop <= 0;
+  const atEnd = el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop < 1;
+  const gap = parseFloat(getComputedStyle(track.value).rowGap) || 0;
+  for (const element of observed) {
+    if (track.value.contains(element)) continue;
+    resize?.unobserve(element);
+    observed.delete(element);
+  }
+  const rows = Array.from(track.value.children).filter(
+    (item): item is HTMLElement => item instanceof HTMLElement,
+  ).map((item) => {
+    const content = item.classList.contains("wear-list-item")
+      ? item.firstElementChild as HTMLElement : item;
+    if (!observed.has(content)) {
+      resize?.observe(content);
+      observed.add(content);
+    }
+    const height = content.offsetHeight;
+    const previous = positions.get(item);
+    return {
+      item, height,
+      top: previous ? previous.top - delta : item.offsetTop - el.scrollTop,
+      layoutHeight: previous?.height ?? height,
+      scale: 1, alpha: 1,
+      transform: shouldTransform && item.classList.contains("wear-list-item") &&
+        item.dataset.effect !== "none" && !item.matches(":has(:focus-visible)"),
+      minimumHeight: item.dataset.effect === "surface" && content.querySelector("button, input, [role=button]")
+        ? 48 / dpScale : 0,
+    };
+  });
+  if (!rows.length) return;
+  const anchor = rows.reduce((best, row, index) =>
+    Math.abs(row.top + row.layoutHeight / 2 - el.clientHeight / 2) <
+    Math.abs(rows[best].top + rows[best].layoutHeight / 2 - el.clientHeight / 2) ? index : best, 0);
+  function measure(index: number, top: number) {
+    const row = rows[index];
+    const effect = row.transform
+      ? listTransformation(top * dpScale, row.height * dpScale,
+          el.clientHeight * dpScale, diameter, props.edgeScale)
+      : { scale: 1, alpha: 1 };
+    row.scale = effect.scale;
+    row.alpha = effect.alpha;
+    row.layoutHeight = Math.max(row.minimumHeight, row.height * effect.scale);
+  }
+  const center = rows[anchor].top + rows[anchor].layoutHeight / 2;
+  measure(anchor, center - rows[anchor].height / 2);
+  rows[anchor].top = center - rows[anchor].layoutHeight / 2;
+  for (let index = anchor + 1; index < rows.length; index += 1) {
+    rows[index].top = rows[index - 1].top + rows[index - 1].layoutHeight + gap;
+    measure(index, rows[index].top);
+  }
+  for (let index = anchor - 1; index >= 0; index -= 1) {
+    const bottom = rows[index + 1].top - gap;
+    measure(index, bottom - rows[index].height);
+    rows[index].top = bottom - rows[index].layoutHeight;
+  }
+  for (const row of rows) {
+    if (!row.item.classList.contains("wear-list-item")) continue;
+    row.item.style.setProperty("--wear-item-height", `${row.layoutHeight}px`);
+    row.item.style.setProperty("--wear-item-scale", String(row.scale));
+    row.item.style.setProperty("--wear-item-alpha", String(row.alpha));
+    row.item.style.setProperty("--wear-item-content-alpha", String(row.alpha));
+  }
+  // Preserve the visible anchor while scaled heights change above it.
+  const target = rows[anchor].item.offsetTop - rows[anchor].top;
+  el.scrollTop = atStart ? 0 : atEnd ? el.scrollHeight - el.clientHeight : target;
+  lastScroll = el.scrollTop;
+  positions.clear();
+  for (const row of rows)
+    positions.set(row.item, { top: row.item.offsetTop - el.scrollTop, height: row.layoutHeight });
   const info = {
     position: el.scrollTop,
-    maximum: Math.max(0, maxScroll),
+    maximum: Math.max(0, el.scrollHeight - el.clientHeight),
     viewport: el.clientHeight,
-    content: scrollHeight,
+    content: el.scrollHeight,
   };
   scroll.value = info;
   if (screen) screen.scroll.value = info;
-  // The offset is published in logical dp, because the consumers compare it to
-  // dp thresholds (TimeText hides after 24 dp of scroll), not to CSS pixels.
-  const dpScale = unitScale(el);
-  if (app && !el.closest("[inert]"))
-    app.scrollOffset.value = el.scrollTop * dpScale;
+  if (app && !el.closest("[inert]")) app.scrollOffset.value = el.scrollTop * dpScale;
   emit("scrollInfo", info);
-
-  const shouldTransform =
-    props.transform &&
-    !themeReduceMotion?.value &&
-    !media?.matches &&
-    el.closest(".wear-frame")?.getAttribute("data-round") !== "false";
-  // Screen size, in dp, selects the spec values the way isSmallScreen() does.
-  const diameter = frame.height * dpScale;
-  const edgeScale = Number.isFinite(props.edgeScale)
-    ? props.edgeScale!
-    : screenScaled(diameter, wearProgress.listEdgeScale);
-  const items = Array.from(track.value.children).filter(
-    (item): item is HTMLElement =>
-      item instanceof HTMLElement && item.classList.contains("wear-list-item"),
-  );
-  const rows = items.map((item) => {
-    const box = item.getBoundingClientRect();
-    const scale = shouldTransform
-      ? itemScale({
-          center: box.top + box.height / 2 - frame.top,
-          height: box.height,
-          width: box.width,
-          diameter: frame.height,
-          edgeScale,
-        })
-      : 1;
-    return { item, scale };
-  });
-
-  for (const { item, scale } of rows) {
-    /**
-     * Container and content fade on their own curve instead of one alpha
-     * riding along with the scale: the native spec reaches 0.5 at the edge
-     * (ResponsiveTransformationSpec.kt:100-101), where the previous build sat
-     * near 0.93 because alpha was derived as 0.76 + 0.24 * scale.
-     */
-    const progress = clamp((1 - scale) / Math.max(1e-6, 1 - edgeScale), 0, 1);
-    const alpha = 1 - (1 - wearProgress.listAlphaEdge) * progress;
-    item.style.setProperty("--wear-item-scale", String(scale));
-    item.style.setProperty("--wear-item-alpha", String(alpha));
-    item.style.setProperty("--wear-item-content-alpha", String(alpha));
-  }
 }
 
 function schedule() {
@@ -116,6 +144,7 @@ function focus(event: FocusEvent) {
     return;
   const row = event.target.closest(".wear-list-item");
   if (!row || !viewport.value.contains(row)) return;
+  schedule();
 
   const box = row.getBoundingClientRect();
   const el = viewport.value;
@@ -127,20 +156,18 @@ function focus(event: FocusEvent) {
 }
 
 watch(
-  () => [props.edgeScale, props.transform, themeReduceMotion?.value],
+  () => [props.edgeScale, props.transform, reduceMotion.value],
   () => nextTick(schedule),
 );
 
 onMounted(() => {
   screen?.register(viewport.value);
-  media = matchMedia("(prefers-reduced-motion: reduce)");
-  media.addEventListener("change", schedule);
   resize = new ResizeObserver(schedule);
   if (viewport.value) resize.observe(viewport.value);
   if (track.value) {
     resize.observe(track.value);
     mutation = new MutationObserver(schedule);
-    mutation.observe(track.value, { childList: true });
+    mutation.observe(track.value, { childList: true, subtree: true });
     const frame = viewport.value?.closest(".wear-frame");
     if (frame)
       mutation.observe(frame, {
@@ -164,7 +191,6 @@ onUnmounted(() => {
   cancelAnimationFrame(tick);
   resize?.disconnect();
   mutation?.disconnect();
-  media?.removeEventListener("change", schedule);
 });
 
 useWearRotary(viewport, (delta) => {

@@ -35,6 +35,11 @@ import "@hanhanawa/wear-m3e-vue/style.css";
 独立终点圆点，split 行显示两种不同容器色，禁用状态分层解析而不再整体降低透明度。
 如需保留原有配色，请自行传入 `colors`；迁移说明见修复记录。
 
+0.2 版本加入跟随手势的转场、按压反馈，修正 EdgeButton 和对话框排版，并区分
+Picker 的活动列。列表默认边缘缩放改为较轻的 0.9。Alert 默认使用图标按钮对
+（`layout="stack"` 保留文字操作）；结果提示默认持续 4000ms，不显示关闭行
+（传入 `close-label` 可显示关闭按钮）。
+
 ## 指南
 
 - [接入方式与 WebView 宿主](docs/integration.md)

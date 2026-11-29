@@ -188,27 +188,43 @@
   --wear-type-body-small-tracking: calc(0.4 * var(--wear-unit) * var(--wear-type-scale-full));
 
   --wear-type-numeral-extra-large-size: calc(60 * var(--wear-unit) * var(--wear-type-scale-limited));
+  --wear-type-numeral-extra-large-line-height: 1;
+  --wear-type-numeral-extra-large-tracking: 0px;
   --wear-type-numeral-extra-large-weight: 560;
   --wear-type-numeral-large-size: calc(50 * var(--wear-unit) * var(--wear-type-scale-limited));
+  --wear-type-numeral-large-line-height: 1;
+  --wear-type-numeral-large-tracking: 0px;
   --wear-type-numeral-large-weight: 580;
   --wear-type-numeral-medium-size: calc(40 * var(--wear-unit) * var(--wear-type-scale-limited));
+  --wear-type-numeral-medium-line-height: 1;
+  --wear-type-numeral-medium-tracking: 0px;
   --wear-type-numeral-medium-weight: 580;
   --wear-type-numeral-small-size: calc(30 * var(--wear-unit) * var(--wear-type-scale-limited));
+  --wear-type-numeral-small-line-height: 1;
+  --wear-type-numeral-small-tracking: 0px;
   --wear-type-numeral-small-weight: 550;
   --wear-type-numeral-extra-small-size: calc(24 * var(--wear-unit) * var(--wear-type-scale-limited));
+  --wear-type-numeral-extra-small-line-height: 1;
+  --wear-type-numeral-extra-small-tracking: 0px;
   --wear-type-numeral-extra-small-weight: 550;
 
   /* Arc text keeps its own tracking pair; the clock is drawn at a fixed size
      so a large accessibility font cannot push it off the bezel. */
   --wear-type-arc-large-size: calc(18 * var(--wear-unit));
+  --wear-type-arc-large-line-height: calc(22 / 18);
+  --wear-type-arc-large-tracking: var(--wear-type-arc-large-tracking-top);
   --wear-type-arc-large-weight: 599;
   --wear-type-arc-large-tracking-top: calc(0.4 * var(--wear-unit));
   --wear-type-arc-large-tracking-bottom: calc(1.6 * var(--wear-unit));
   --wear-type-arc-medium-size: calc(15 * var(--wear-unit));
+  --wear-type-arc-medium-line-height: calc(18 / 15);
+  --wear-type-arc-medium-tracking: var(--wear-type-arc-medium-tracking-top);
   --wear-type-arc-medium-weight: 599;
   --wear-type-arc-medium-tracking-top: calc(0.6 * var(--wear-unit));
   --wear-type-arc-medium-tracking-bottom: calc(1.4 * var(--wear-unit));
   --wear-type-arc-small-size: calc(14 * var(--wear-unit));
+  --wear-type-arc-small-line-height: calc(16 / 14);
+  --wear-type-arc-small-tracking: var(--wear-type-arc-small-tracking-top);
   --wear-type-arc-small-weight: 560;
   --wear-type-arc-small-tracking-top: calc(0.6 * var(--wear-unit));
   --wear-type-arc-small-tracking-bottom: calc(1.4 * var(--wear-unit));
@@ -342,13 +358,25 @@
   overflow: hidden;
   outline: none;
 }
+.wear-pager[data-orientation="horizontal"] {
+  touch-action: pan-y pinch-zoom;
+}
 
 .wear-pane {
   transform: translate3d(var(--wear-page-shift, 0%), 0, 0)
     scale(var(--wear-page-scale, 1));
-  transition: transform var(--wear-motion-duration-medium3)
-    var(--wear-easing-standard);
+  transform-origin: var(--wear-page-origin, center);
+  background: var(--wear-color-background);
   outline: none;
+}
+.wear-frame[data-round="true"] .wear-pane { clip-path: circle(50%); }
+.wear-pane::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--wear-color-background);
+  opacity: var(--wear-page-scrim, 0);
+  pointer-events: none;
 }
 
 .wear-pane[data-active="false"] {
@@ -387,6 +415,7 @@
 }
 
 .wear-list-track {
+  position: relative;
   display: grid;
   align-content: start;
   gap: var(--wear-gap);
@@ -397,25 +426,27 @@
 
 .wear-list-item {
   min-inline-size: 0;
+  height: var(--wear-item-height, auto);
   --wear-item-scale: 1;
   --wear-item-alpha: 1;
   --wear-item-content-alpha: 1;
 }
 
-/*
- * Container and content transform separately, as `ResponsiveTransformationSpec`
- * does: the container carries scale + translation + its own alpha, the content
- * only alpha. The layout box keeps the *transformed* height, so a scaled row
- * stops reserving its unscaled height.
- */
+/* Keep natural content measurement separate from the transformed layout box. */
+.wear-list-content {
+  display: flow-root;
+  transform-origin: top center;
+}
+.wear-list-item[data-effect="surface"] { overflow: clip; }
 .wear-list-item[data-effect="content"] > .wear-list-content,
-.wear-list-item[data-effect="surface"] .wear-surface-visual {
+.wear-list-item[data-effect="surface"] :is(.wear-surface-visual, .wear-selection, .wear-slider) {
+  transform-origin: top center;
   transform: scale(var(--wear-item-scale));
   opacity: var(--wear-item-alpha);
 }
 
 .wear-list-item[data-effect="content"] > .wear-list-content :is(.wear-label, .wear-detail, .wear-icon),
-.wear-list-item[data-effect="surface"] .wear-surface-visual > :is(.wear-icon, .wear-copy) {
+.wear-list-item[data-effect="surface"] .wear-surface-visual > :is(.wear-icon, .wear-copy, .wear-button-content) {
   opacity: var(--wear-item-content-alpha);
 }
 
@@ -485,6 +516,7 @@ button.wear-surface {
 }
 
 .wear-surface-visual {
+  position: relative;
   display: flex;
   align-items: center;
   gap: calc(8 * var(--wear-unit));
@@ -543,10 +575,8 @@ button.wear-surface {
   font-size: var(--wear-type-detail);
 }
 
-.wear-surface:focus-visible {
-  outline: calc(2 * var(--wear-unit)) solid var(--wear-color-primary);
-  outline-offset: calc(-2 * var(--wear-unit));
-  border-radius: var(--wear-radius-large);
+.wear-surface {
+  outline: none;
 }
 
 /* A disabled business surface resolves the two state layers rather than

@@ -94,7 +94,12 @@ onUnmounted(() => window.clearTimeout(timer));
       focusable="false"
     >
       <defs><path :id="id" :d="arcPath" /></defs>
-      <text text-anchor="middle" :font-size="arcSize">
+      <text
+        text-anchor="middle"
+        dominant-baseline="central"
+        :dy="wearPadding.edge"
+        :font-size="arcSize"
+      >
         <textPath :href="`#${id}`" startOffset="50%">{{ text }}</textPath>
       </text>
     </svg>

@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onUnmounted, ref, watch } from "vue";
 import WearButton from "./WearButton.vue";
 import { useWearSwipe } from "../swipe";
+import { useLogicalSize, unitScale } from "../measure";
+import { useReducedMotion } from "../motion";
+import { clamp, wearEasing } from "../geometry";
+import { useWearPress } from "../press";
 
 const props = withDefaults(
   defineProps<{
@@ -19,6 +23,32 @@ const open = defineModel<boolean>({ default: false });
 const emit = defineEmits<{ primary: []; secondary: []; undo: [] }>();
 const root = ref<HTMLElement>();
 const direction = ref(-1);
+const measured = useLogicalSize(root);
+const reducedMotion = useReducedMotion();
+const position = ref(0);
+const actionPress = useWearPress(() => !props.disabled);
+const anchor = computed(() => Math.min(measured.width.value, props.secondaryLabel ? 130 : 64));
+const width = computed(() => measured.width.value);
+let origin = 0;
+let animation = 0;
+let completing = false;
+function settle(target: number, done?: () => void) {
+  cancelAnimationFrame(animation);
+  const from = position.value;
+  if (reducedMotion.value) { position.value = target; done?.(); return; }
+  const start = performance.now();
+  function tick(now: number) {
+    const progress = Math.min(1, (now - start) / 250);
+    position.value = from + (target - from) * wearEasing(progress, 0.2, 1);
+    if (progress < 1) { animation = requestAnimationFrame(tick); return; }
+    done?.();
+  }
+  animation = requestAnimationFrame(tick);
+}
+watch([open, anchor], () => { if (!completing) settle(open.value ? anchor.value : 0); });
+watch(() => props.undone, () => { position.value = 0; });
+watch(reducedMotion, () => { if (!completing) settle(open.value ? anchor.value : 0); });
+onUnmounted(() => cancelAnimationFrame(animation));
 watch(
   [root, open],
   () => {
@@ -32,25 +62,58 @@ const swipe = useWearSwipe(root, {
   direction: () => direction.value,
   enabled: () => !props.disabled,
   finish: (distance, velocity) => {
-    if (Math.abs(distance) > 24 || Math.abs(velocity) > 0.35)
-      open.value = distance * direction.value > 0;
+    const offset = clamp(origin + distance * direction.value * unitScale(root.value), 0, width.value);
+    position.value = offset;
+    const full = anchor.value + (width.value - anchor.value) * 0.75;
+    if (offset >= full && distance * direction.value > 0) { action("primary"); return; }
+    const forward = velocity * direction.value * unitScale(root.value);
+    open.value = Math.abs(forward) > 0.8 ? forward > 0 : offset > anchor.value / 2;
+    settle(open.value ? anchor.value : 0);
   },
 });
-const revealStyle = computed(() => ({
-  "--wear-reveal-direction": direction.value,
-  "--wear-reveal-drag": `${swipe.distance.value * direction.value}px`,
-}));
+const offset = computed(() => swipe.dragging.value
+  ? clamp(origin + swipe.distance.value * direction.value * unitScale(root.value), 0, width.value)
+  : position.value);
+const revealStyle = computed(() => {
+  const screen = root.value?.closest<HTMLElement>(".wear-frame");
+  const screenWidth = screen ? screen.clientWidth * unitScale(screen) : width.value;
+  const iconStart = props.secondaryLabel ? 0.30 : 0.15;
+  return {
+    "--wear-reveal-direction": direction.value,
+    "--wear-reveal-offset": `calc(${offset.value} * var(--wear-unit))`,
+    "--wear-reveal-alpha": clamp((offset.value / screenWidth - 0.06) / 0.06, 0, 1),
+    "--wear-reveal-icon-alpha": clamp((offset.value / screenWidth - iconStart) / 0.06, 0, 1),
+    "--wear-reveal-secondary-weight": clamp((width.value - offset.value) / Math.max(1, width.value - anchor.value), 0, 1),
+  };
+});
 
 function begin(event: TouchEvent) {
+  if (props.undone || completing || event.touches.length !== 1) return;
   direction.value = getComputedStyle(root.value!).direction === "rtl" ? 1 : -1;
+  const screen = root.value!.closest<HTMLElement>(".wear-frame")!.getBoundingClientRect();
+  const edge = direction.value < 0 ? event.touches[0].clientX - screen.left : screen.right - event.touches[0].clientX;
+  if (!open.value && edge < screen.width * 0.15) return;
+  cancelAnimationFrame(animation);
+  origin = position.value;
   swipe.begin(event);
 }
 function action(which: "primary" | "secondary") {
-  open.value = false;
-  if (which === "primary") emit("primary");
-  else emit("secondary");
+  if (props.disabled || completing) return;
+  completing = true;
+  settle(width.value, () => {
+    open.value = false;
+    if (which === "primary") emit("primary");
+    if (which === "secondary") emit("secondary");
+    completing = false;
+    settle(0);
+  });
 }
 
+function cancel() {
+  position.value = offset.value;
+  swipe.reset();
+  settle(open.value ? anchor.value : 0);
+}
 function escape(event: KeyboardEvent) {
   if (!open.value) return;
   event.stopPropagation();
@@ -73,8 +136,9 @@ function escape(event: KeyboardEvent) {
     data-wear-gesture-ignore
     @touchstart.passive="begin"
     @touchmove="swipe.move"
+    @pointermove="swipe.move"
     @touchend.passive="swipe.end"
-    @touchcancel.passive="swipe.reset"
+    @touchcancel.passive="cancel"
     @click.capture="swipe.click"
     @keydown.esc="escape"
   >
@@ -86,10 +150,11 @@ function escape(event: KeyboardEvent) {
       >
     </div>
     <template v-else>
-      <div class="wear-reveal-actions" :inert="!open" :aria-hidden="!open">
+      <div class="wear-reveal-actions" :inert="!open || swipe.dragging.value" :aria-hidden="!open">
         <button
           v-if="secondaryLabel"
           type="button"
+          v-on="actionPress"
           class="wear-control wear-reveal-secondary"
           :aria-label="secondaryLabel"
           :disabled="disabled"
@@ -99,6 +164,7 @@ function escape(event: KeyboardEvent) {
         </button>
         <button
           type="button"
+          v-on="actionPress"
           class="wear-control wear-reveal-primary"
           :aria-label="primaryLabel"
           :disabled="disabled"

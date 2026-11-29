@@ -38,6 +38,12 @@ containers, and disabled controls resolve container and content layers instead
 of fading the whole group. Pass your own `colors` to pin a previous palette, and
 see the migration notes in the remediation record.
 
+Version 0.2 adds continuous gesture transitions, bounded press feedback, corrected
+EdgeButton and dialog layouts, and active Picker columns. Lists default to a
+gentler 0.9 edge scale. Alert dialogs default to icon pairs (`layout="stack"`
+retains text actions); result dialogs default to 4000ms without a close row
+(set `close-label` to show one).
+
 ## Guides
 
 - [Integration and WebView host](docs/integration.md)

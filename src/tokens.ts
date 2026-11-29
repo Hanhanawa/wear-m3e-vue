@@ -424,6 +424,8 @@ export const wearProgress = {
    * container and the content alpha reach 0.5 there (":100-101, :167-168").
    */
   listEdgeScale: [0.7, 0.6] as const,
+  /** Gentler Web list default; the native reference values remain above. */
+  listDefaultEdgeScale: 0.9,
   listAlphaEdge: 0.5,
 } as const;
 

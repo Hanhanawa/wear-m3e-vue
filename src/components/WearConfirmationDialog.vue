@@ -11,7 +11,7 @@ const props = withDefaults(
     duration?: number;
     closeLabel?: string;
   }>(),
-  { kind: "neutral", duration: 3000, closeLabel: "Close" },
+  { kind: "neutral", duration: 4000 },
 );
 const emit = defineEmits<{ dismiss: [] }>();
 
@@ -40,17 +40,19 @@ watch(
 
 <template>
   <WearDialog v-model="open" @dismiss="emit('dismiss')">
-    <template #content="{ titleId }">
+    <template #content="{ titleId, visible }">
       <WearConfirmationDialogContent
+        v-if="visible"
         :title="title"
         :title-id="titleId"
         :kind="kind"
         :close-label="closeLabel"
+        :duration="duration"
         @dismiss="dismiss"
       >
         <template v-if="$slots.title" #title><slot name="title" /></template>
         <template v-if="$slots.icon" #icon><slot name="icon" /></template>
-        <slot v-if="$slots.default" />
+        <template v-if="$slots.default" #default><slot /></template>
       </WearConfirmationDialogContent>
     </template>
   </WearDialog>

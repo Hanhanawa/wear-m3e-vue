@@ -328,30 +328,35 @@ export function levelGeometry({
   const size = Math.max(0, diameter);
   const radius = Math.max(0, size / 2 - edgePadding - strokeWidth / 2);
   const progress = Math.min(1, Math.max(0, fraction));
-  const gapDegrees = gapSweep(strokeWidth, size);
+  const usableRadius = size / 2 - edgePadding;
+  const gapDegrees = 2 * Math.asin((strokeWidth + wearProgress.scrollGap) / (2 * usableRadius)) / DEG;
+  const totalSweep = 2 * Math.asin(Math.sin(sweepAngle * DEG / 2) * radius / usableRadius) / DEG + gapDegrees;
   // Angles are SVG degrees with y downwards, so the *bottom* end of the arc is
   // the one whose sine is positive. On the start (left) side the arc spans
   // 180° ± sweep/2 and grows towards larger angles; on the end (right) side it
   // spans ±sweep/2 and grows towards smaller ones. Both pieces are still
   // expressed as a positive sweep so one path builder serves both sides.
   const base = side === "start" ? 180 : 0;
-  const trackStart = side === "start" ? base - sweepAngle / 2 : -sweepAngle / 2;
-  const activeSweep = sweepAngle * progress;
+  const trackStart = base - totalSweep / 2;
+  const activeSweep = totalSweep * progress;
   // `trackStart` is the bottom end on the start side and the top end on the
   // end side, so which end fills first depends on the side as well as on
   // `reverseDirection`. Both cases stay a positive sweep.
   const fromBottom =
-    side === "start" ? trackStart : trackStart + sweepAngle - activeSweep;
+    side === "start" ? trackStart : trackStart + totalSweep - activeSweep;
   const fromTop =
-    side === "start" ? trackStart + sweepAngle - activeSweep : trackStart;
+    side === "start" ? trackStart + totalSweep - activeSweep : trackStart;
   const activeStart = reverse ? fromTop : fromBottom;
   return {
     radius,
     center: [size / 2, size / 2],
     baseAngle: base,
-    sweepAngle,
+    sweepAngle: totalSweep,
     gapSweep: gapDegrees,
-    track: indicatorSegment(trackStart, sweepAngle, gapDegrees, strokeWidth, size),
+    track: indicatorSegment(
+      activeStart === trackStart ? trackStart + activeSweep : trackStart,
+      totalSweep - activeSweep, gapDegrees, strokeWidth, size,
+    ),
     active: indicatorSegment(
       activeStart,
       activeSweep,

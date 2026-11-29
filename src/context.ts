@@ -7,6 +7,10 @@ export const radioGroupKey: InjectionKey<{
   value: Ref<string | number | undefined>;
 }> = Symbol("wear-radio-group");
 
+export const pickerGroupKey: InjectionKey<{
+  selected: Ref<string | undefined>;
+}> = Symbol("wear-picker-group");
+
 export const screenKey: InjectionKey<{
   scroll: Ref<WearScrollInfo>;
   register: (element: HTMLElement | undefined) => void;
@@ -29,6 +33,7 @@ export const appKey: InjectionKey<{
 
 export const themeKey: InjectionKey<ComputedRef<CSSProperties>> =
   Symbol("wear-theme");
+export const pagerKey: InjectionKey<boolean> = Symbol("wear-pager");
 
 /**
  * Single source of truth for reduced motion: the theme property *or* the

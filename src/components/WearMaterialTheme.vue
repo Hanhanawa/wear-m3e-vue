@@ -2,6 +2,7 @@
 import { computed, provide, type CSSProperties } from "vue";
 import { reduceMotionKey, themeKey } from "../context";
 import { colorSchemeVars, type WearColorSchemeInput } from "../tokens";
+import { useReducedMotion } from "../motion";
 
 /**
  * Maps a Wear `ColorScheme` onto CSS custom properties.
@@ -36,12 +37,8 @@ const style = computed(() => {
 });
 
 /** Reduced motion has to reach the JS geometry, not only the CSS transitions. */
-const reduceMotion = computed(
-  () =>
-    !!props.reducedMotion ||
-    (typeof matchMedia !== "undefined" &&
-      matchMedia("(prefers-reduced-motion: reduce)").matches),
-);
+const inheritedMotion = useReducedMotion();
+const reduceMotion = computed(() => !!props.reducedMotion || inheritedMotion.value);
 provide(reduceMotionKey, reduceMotion);
 provide(themeKey, style);
 </script>

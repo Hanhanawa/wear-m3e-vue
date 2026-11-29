@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, useId } from "vue";
 import { radioGroupKey } from "../context";
+import { useWearPress } from "../press";
 
 const props = withDefaults(
   defineProps<{
@@ -25,6 +26,7 @@ const checked = computed(() =>
 const disabled = computed(
   () => !!(props.disabled || group.value?.disabled.value),
 );
+const press = useWearPress(() => !disabled.value);
 
 function change(event: Event) {
   const value = (event.target as HTMLInputElement).checked;
@@ -36,6 +38,7 @@ function change(event: Event) {
 
 <template>
   <div
+    v-on="press"
     class="wear-selection"
     :data-kind="kind"
     :data-split="split"

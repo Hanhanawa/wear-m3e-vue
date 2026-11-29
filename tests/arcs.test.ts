@@ -198,17 +198,17 @@ test("small linear strokes cannot hide the endpoint dot", () => {
 });
 
 test("level indicators sit on the start side and grow from the bottom", () => {
-  const half = wearProgress.levelSweepAngle / 2;
   const left = levelGeometry({ diameter: 240, fraction: 0.5 });
+  const half = left.sweepAngle / 2;
   assert.equal(left.baseAngle, 180);
   assert.ok(left.radius > 0);
   if (left.active.kind === "arc" && left.track.kind === "arc") {
-    // Both pieces begin at the bottom end of the arc, 144 degrees, and the
-    // filled piece is half as long before its gaps are inset.
-    close(preGapStart(left.track, left.gapSweep), 180 - half, 1e-9);
+    // The remaining track starts where the completed half ends.
+    close(preGapStart(left.track, left.gapSweep), 180, 1e-9);
     close(preGapStart(left.active, left.gapSweep), 180 - half, 1e-9);
-    close(preGapSweep(left.track.sweep, left.gapSweep), half * 2, 1e-9);
+    close(preGapSweep(left.track.sweep, left.gapSweep), half, 1e-9);
     close(preGapSweep(left.active.sweep, left.gapSweep), half, 1e-9);
+    close(left.track.startAngle - left.active.startAngle - left.active.sweep, left.gapSweep);
   }
 
   const right = levelGeometry({ diameter: 240, side: "end", fraction: 0.5 });
@@ -216,7 +216,7 @@ test("level indicators sit on the start side and grow from the bottom", () => {
   if (right.active.kind === "arc" && right.track.kind === "arc") {
     // Mirrored: the arc climbs by *decreasing* angle, so the filled part ends
     // at the bottom, sharing the track's lower anchor at +36 degrees.
-    close(preGapEnd(right.track, right.gapSweep), half, 1e-9);
+    close(preGapEnd(right.track, right.gapSweep), 0, 1e-9);
     close(preGapEnd(right.active, right.gapSweep), half, 1e-9);
   }
 
@@ -230,6 +230,8 @@ test("a level stroke is 6 dp on every screen, not a path constant", () => {
   const large = levelGeometry({ diameter: 240, fraction: 0.65 });
   // radius = D/2 - edgePadding - stroke/2
   assert.ok(Math.abs(large.radius - small.radius - 24) < 1e-9);
+  assert.equal(large.radius, 115);
+  assert.equal(levelGeometry({ diameter: 240, fraction: 1 }).track.kind, "dot");
 });
 
 test("page indicator dots are 6 dp regardless of the screen", () => {

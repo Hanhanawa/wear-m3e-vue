@@ -45,20 +45,41 @@ are worth keeping in mind for future changes here:
   derivation now lands close to the native ramp (low `#282330` against
   Neutral15 `#272430`).
 
+## Rendering follow-up
+
+| Area | Fixed behavior | Reference / verification |
+| --- | --- | --- |
+| Fish-eye lists | Responsive transition areas with a gentler 0.9 default edge scale, scaled layout height, visible-anchor placement and matching scaled virtual spacers; `scrollToIndex` centers the requested measured row | `ResponsiveTransformationSpec.kt`, Foundation list measurement; geometry and browser checks for reverse scrolling, idle stability and long-list jumps |
+| EdgeButton | Tangent-connected circle/ellipse outline, content window, 46/56/70/96dp sizes, 3dp vertical padding, continuous height-driven shape and fades, outline-shaped hit area and content alignment during collapse; available height follows the actual last row | `EdgeButton.kt`; path bounds, all size tiers, collapse, transparent-area hit testing and custom-padding screen-slot checks |
+| Pager and navigation | Continuous page scale/pivot/scrim; entering, returning and cancelling pages stay visible throughout the transition; nested AnimatedPage does not hide the incoming page; pointer movement drives the held horizontal gesture before delayed touchmove events | `PagerScaffold.kt`, Navigation3 `PredictiveBackScene.kt`; browser checks during dragging, small held movements and reversal at host scale 1/0.6 in LTR/RTL, and entry/exit |
+| Motion preference | Live system preference changes update JS geometry as well as CSS | Browser toggles reduced motion without remounting |
+| Level, Slider and Switch | Level uses the edge-padded radius and separate remaining track; slider separators match intervals and stay inside the track; switch tick uses SVG units | `ScrollIndicator.kt`, `Slider.kt`; geometry and browser checks |
+| Type, curved content and disabled paint | Complete numeral/arc CSS roles, dp-sized CurvedBox, transparent disabled text/child/outlined buttons, disabled card slots | Type and component tokens; computed-size and paint checks |
+| Held presses | Bounded content-color ripple at 0.10 alpha, held until release, cancelled by scrolling; split zones stay independent; no focus outline on buttons/cards/selection | `Ripple.kt`, `Button.kt`, `Card.kt`, `SwitchButton.kt`; held mouse/touch, disabled/static surfaces, cancellation and keyboard checks |
+| Picker drawing | One active column, inactive center value only, 0.45 edge scaling, 33% gradient, no selected capsule, shared measured numeral size across localized columns | `Picker.kt`, `PickerGroup.kt`, Date/Time tokens; column activation, scale, equal font sizes, calendar rollover and small-screen checks |
+| Dialog drawing | Pair/stack/edge Alert layouts; centered message/action group with 16dp spacing and 128dp icon-title width cap, following the supplied visual reference; scrollable large-text content with a position indicator; natural content measurement for icon/title alerts without false overflow; native Check/Close paths and capsule geometry for the rotated confirm action and success container; independent failure/phone shapes and color roles; centered Edge alert content with body-dependent spacing, an optional confirmation-icon slot, and stable example variant throughout exit; lower curved titles and linear body slots; 4000ms result timeout and phone ring; interruptible entry/exit, replacement without overlapping closing dialogs, inert exit controls, edge dismissal and correct top-layer host scaling | `Dialog.kt`, `AlertDialog.kt`, `ConfirmationDialog.kt`, `OpenOnPhoneDialog.kt`; shape measurements, 0.6 host scale, focus restoration through confirmation/result handoff, single-modal frame checks, repeat-click suppression, quick reopen, icon/title resizing, location-confirmation and Edge screenshots, 150% text Edge collapse/expand/exit checks and phone progress |
+| Swipe actions | 64/130dp reveal anchors, expanding actions with container/icon fades, 84dp card actions, full-swipe primary commit and undo; held pointer movement updates immediately | `SwipeToReveal.kt`; LTR/RTL hold/cancel/full-swipe checks, keyboard action and undo regression |
+| Refresh | 34dp adjusted trigger, 0.5 drag multiplier and 68dp anchor travel kept distinct; native arrow progression, spring settling/abort, corrected 16dp spinner with 2.5dp stroke, in-place shrink/fade exit | `PullToRefresh.kt` from 1.8.0-alpha04; subthreshold/cancel/refresh checks, fixed exit center and scaled rendering |
+
+
+Surface-mode interactive rows keep their existing unscaled action targets, reserve
+at least 48dp of layout height and clip hit regions to that row. This Web touch
+contract limits compression compared with the native transformed-height formula.
+Page geometry follows the native endpoints; its CSS/JS easing approximates the
+native spring timing. The component-specific differences below remain explicit.
+
 ## Open items
 
 These are the parts of the plan this branch deliberately did not claim.
 
 | Item | Why it is still open |
 | --- | --- |
-| A08 / R3 transformed **layout** height | The container and content transforms now follow the spec values, but rows are still placed at their untransformed height, so edge spacing does not tighten the way `getTransformedHeight` does. This is the highest-risk change in the plan (scroll anchoring, virtual spacers, focus reveal, per-frame measurement) and needs the native golden comparison before it is worth attempting. |
-| A08 surface protocol for every control | `effect="surface"` still transforms `.wear-surface-visual`; Selection and Slider are not wired into one shared container/content transform layer. |
-| A11 edge button geometry | Still a percentage-radius approximation. `ShapeHelper`/`EdgeButtonShape` (46/56/70/96dp sizes, tangent-connected path, computed `contentWindow`, continuous height-driven fades) is a self-contained package that has not been ported. |
-| A18-A19 picker and date/time visuals | Item scale by distance from the centre, active-column state, numeral roles per column, locale column widths and the full next/confirm flow. Value logic (leap years, month bounds, 12/24h) is unchanged and still covered by the unit tests. |
-| A20-A21 dialog layouts | Alert button-pair/stack/edge modes, curved vs linear content, per-kind confirmation artwork, and the OpenOnPhone arc explanation. Foreground/background transitions need the scaffold coordination. |
-| A22-A25 continuous motion | Variable-font `AnimatedText`, measured line-by-line `FadingExpandingLabel`, per-slot placeholders, and the reveal state machine (`revealing/revealed/committing/undo`) with full-swipe primary action. |
+| A08 custom surfaces | `effect="surface"` recognizes library surfaces, selection and slider controls. Arbitrary custom content can use `effect="content"` or `effect="none"`. |
+| A18-A19 picker flow | Wheels remain finite DOM lists. `WearPickerScreen` retains per-column labels and its direct confirmation action; native cyclic repetition, auto-centering one column and next/confirm progression are not implemented. Calendar and time bounds remain covered. |
+| A20-A21 dialog motion | Foreground layouts and transitions are implemented. The native parent-screen scale to 0.85, animated-vector path morph timing and spring timing remain Web approximations. Static result icon paths use the AndroidX final frames. Result bodies/explicit close buttons use a linear layout. |
+| A22-A25 continuous motion | Variable-font `AnimatedText`, measured line-by-line `FadingExpandingLabel`, per-slot placeholders, and automatic coordination between separate reveal rows. Each row now supports revealing, primary commit and caller-controlled undo. |
 | A26 host gesture stages | The event bridge stays a fallback; native gesture availability, priority and staged hints need a host. |
-| A28 alpha extensions | DurationPicker and PullToRefresh still reference 1.8.0-alpha04 concepts without the adjusted-distance and damping contracts. |
+| A28 alpha extensions | DurationPicker remains a finite numeric wheel composition. Refresh uses the alpha04 distance/arrow equations and settle damping; its crossfade/exit curve approximates the Android spring. |
 | Square fallback | Arc chrome now derives its radius from the inscribed circle, but the plan's request to give `round=false` its own non-arc layout is not implemented. |
 | Native pixel and device acceptance | No Android emulator run, no same-font same-state native golden comparison, no TalkBack, rotary, haptics or power checks. The audit's own limits still apply to this branch. |
 
@@ -75,8 +96,15 @@ These are the parts of the plan this branch deliberately did not claim.
   resolve to their previous sizes for application CSS.
 - Disabled controls no longer use a single group opacity, so screenshots of
   disabled states will differ.
-- `WearList` `edge-scale` now defaults to the screen-dependent spec value
-  instead of 0.73; pass `:edge-scale="0.73"` to restore the old curve.
+- `WearList` and `WearTransformingLazyColumn` default to `edge-scale=0.9`
+  to limit shrinking to 10%. An explicit `edge-scale` still overrides this.
+  Native reference edge values remain 0.7 at 192dp and 0.6 at 240dp.
 - Progress components gained props; none of the existing `value`, `max`,
   `segments`, `label` or `value-text` contracts changed. `WearStepperLevelIndicator`
   is no longer a bare alias: it maps `min`/`max` onto the fraction.
+- Alert defaults now render the native icon pair. Use `layout="stack"` for the
+  earlier text-button arrangement. `edge` presents a single screen-edge action.
+- Result dialogs default to 4000ms and no visible close row. Pass `close-label`
+  to retain a visible close action. `duration=0` continues to disable auto-dismiss.
+- Two-action reveal rows reserve 130dp for actions plus the existing 48dp Web
+  close target; the row may extend into list side padding on a small screen.

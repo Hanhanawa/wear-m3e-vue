@@ -1,5 +1,6 @@
 <script setup lang="ts">
-withDefaults(
+import { useWearPress } from "../press";
+const props = withDefaults(
   defineProps<{
     tone?: "primary" | "tonal";
     actionable?: boolean;
@@ -7,10 +8,12 @@ withDefaults(
   }>(),
   { tone: "tonal" },
 );
+const press = useWearPress(() => !!props.actionable && !props.disabled);
 </script>
 
 <template>
   <component
+    v-on="press"
     :is="actionable ? 'button' : 'article'"
     :type="actionable ? 'button' : undefined"
     :disabled="actionable ? disabled : undefined"

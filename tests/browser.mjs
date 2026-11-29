@@ -65,6 +65,9 @@ function waitPage(frame, name, position) {
     .waitFor()
     .then(async () => {
       const active = frame.locator(".wear-pane[data-active=true]");
+      await frame.waitForFunction(() =>
+        document.querySelector('.wear-pane[data-active="true"]').style.getPropertyValue("--wear-page-scale") === "1",
+      );
       assert.equal(await active.getAttribute("aria-label"), name);
       assert.equal(
         await frame.locator(".wear-pane[inert][aria-hidden=true]").count(),
@@ -152,7 +155,7 @@ async function fullRound(diameter, scale) {
     .evaluateAll((rows) =>
       rows.map((el) => Number(el.style.getPropertyValue("--wear-item-scale"))),
     );
-  assert.ok(Math.min(...scales) < 0.85 && Math.max(...scales) > 0.97, scales);
+  assert.ok(Math.min(...scales) >= 0.9 && Math.min(...scales) < 0.95 && Math.max(...scales) > 0.97, scales);
   if (scale === 1)
     await page.screenshot({
       path: join(output, `chromium-${diameter}-scrolled.png`),
