@@ -1,6 +1,8 @@
 name: Stage npm package
 
 on:
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       ci_run_id:
@@ -20,7 +22,10 @@ concurrency:
 
 jobs:
   stage:
-    if: github.repository == 'Hanhanawa/wear-m3e-vue' && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'Hanhanawa/wear-m3e-vue' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -33,27 +38,50 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CI_RUN_ID: ${{ inputs.ci_run_id }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ||
+                  "$GITHUB_REF" != "refs/tags/$RELEASE_TAG" ]]; then
+              echo "::error::Use a stable vX.Y.Z release tag."
+              exit 1
+            fi
+            if ! gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" |
+              jq -e --arg sha "$GITHUB_SHA" '
+                .merge_base_commit.sha == $sha and (.status == "ahead" or .status == "identical")
+              ' >/dev/null; then
+              echo "::error::The tagged commit must be on main."
+              exit 1
+            fi
+            if ! CI_RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+              -X GET -f branch=main -f event=push -f status=success -f head_sha="$GITHUB_SHA" -f per_page=1 |
+              jq -er '.workflow_runs[0].id'); then
+              echo "::error::No successful main CI for this tagged commit. Wait for CI, then rerun this release workflow."
+              exit 1
+            fi
+          fi
           [[ "$CI_RUN_ID" =~ ^[1-9][0-9]*$ ]]
           run="repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID"
           gh api "$run" | jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
             .path == ".github/workflows/ci.yml" and
             .event == "push" and .head_branch == "main" and .head_sha == $sha and
             .head_repository.full_name == $repo and .status == "completed" and .conclusion == "success"
-          ' >/dev/null || { echo "::error::Select a successful CI push run for this exact main commit."; exit 1; }
+          ' >/dev/null || { echo "::error::Expected successful main push CI for this exact commit."; exit 1; }
           id=$(gh api "$run/artifacts?name=wear-m3e-vue-package" | jq -er '
             [.artifacts[] | select(.name == "wear-m3e-vue-package" and .expired == false)] |
             if length == 1 then .[0].id else error("Expected exactly one unexpired package artifact") end
           ')
+          echo "run_id=$CI_RUN_ID" >> "$GITHUB_OUTPUT"
           echo "artifact_id=$id" >> "$GITHUB_OUTPUT"
+          echo "Using CI run $CI_RUN_ID for $GITHUB_SHA"
 
       - name: Download that exact archive
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           artifact-ids: ${{ steps.verified.outputs.artifact_id }}
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.ci_run_id }}
+          run-id: ${{ steps.verified.outputs.run_id }}
           path: verified-package
           digest-mismatch: error
 
@@ -65,6 +93,8 @@ jobs:
       - name: Verify package identity and checksum
         id: package
         working-directory: verified-package
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -81,12 +111,15 @@ jobs:
                 process.argv[1] !== "hanhanawa-wear-m3e-vue-" + p.version + ".tgz") {
               throw new Error("Unexpected package identity or version");
             }
+            if (process.env.GITHUB_EVENT_NAME === "release" && process.env.RELEASE_TAG !== "v" + p.version) {
+              throw new Error("Release tag does not match the tested package version");
+            }
           ' "$archive"
           echo "archive=$archive" >> "$GITHUB_OUTPUT"
           echo "Verified $archive from $GITHUB_SHA"
 
       - name: Submit the tested tarball to npm staging
-        if: inputs.stage
+        if: github.event_name == 'release' || inputs.stage
         working-directory: verified-package
         env:
           ARCHIVE: ${{ steps.package.outputs.archive }}
