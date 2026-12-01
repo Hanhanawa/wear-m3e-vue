@@ -94,8 +94,22 @@ Do not create a new trust well before the first staging attempt: npm documents
 a two-day window for validating a new trust. An npm login and 2FA may be needed
 to set up the trust; runners do not use a long-lived npm token.
 
-Run **Stage npm package** from `main` and enter the CI run ID for the same
-commit. Leave **stage** unchecked to verify without contacting npm to stage a
+For a normal release, wait for successful push CI on the chosen commit on
+`main`, then publish a **GitHub Release** tagged `vX.Y.Z` on that commit.
+The workflow finds the exact CI archive, checks its checksum and package
+identity, and verifies that the tag matches the package version before sending
+it to npm staging. Drafts and pre-releases do not stage a package. If CI has not
+finished or the artifact is missing or expired, the workflow stops rather than
+using another commit's package. If CI was still running, rerun the release
+workflow once it passes. If submission itself was uncertain, check npm's
+staged list before retrying.
+
+A release created by another Actions workflow with its default `GITHUB_TOKEN`
+does not trigger this workflow. Publish it from the GitHub UI or use the manual
+entry below.
+
+For verification or recovery, run **Stage npm package** from `main` and
+enter the CI run ID for the current commit. Leave **stage** unchecked to verify without contacting npm to stage a
 package. Run again with **stage** checked only when ready to submit the verified
 archive. The workflow rejects PR runs, older commits, failed runs, and invalid
 archives. It never approves a staged version or updates dist-tags. Review and
