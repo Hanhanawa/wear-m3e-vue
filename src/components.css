@@ -1613,7 +1613,10 @@
   flex: 0 0 auto;
 }
 .wear-alert-dialog[data-layout="pair"][data-icon="true"] .wear-dialog-title {
-  max-inline-size: calc(128 * var(--wear-unit));
+  /* The title sits near the widest part of the dialog. Preserve room for
+     wider system fonts without making the reference alert scroll. */
+  max-inline-size: calc(152 * var(--wear-unit));
+  margin-inline: calc(0.05 * var(--wear-screen-diameter) * var(--wear-unit));
 }
 .wear-alert-dialog[data-layout="pair"] .wear-alert-actions {
   display: flex;
@@ -1785,6 +1788,11 @@
   flex: 1;
   display: flex;
   align-items: center;
+}
+/* A date needs three columns including a four-digit year; use more of the
+   center band before shrinking all three columns in a wide system font. */
+.wear-picker-screen-content:has(> .wear-date-picker) {
+  width: 96%;
 }
 .wear-picker-screen .wear-picker {
   --wear-picker-row: clamp(
