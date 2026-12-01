@@ -77,3 +77,26 @@ npm stage publish "$1" --access public --registry https://registry.npmjs.org/
 ```
 
 Review the stage ID and package contents in npm's **Staged Packages** interface or with `npm stage view <stage-id>`. The release becomes public after a maintainer approves it with two-factor authentication. [npm staged publishing](https://docs.npmjs.com/staged-publishing/)
+
+### Stage through GitHub Actions (no npm token)
+
+After this workflow is on `main` and the release commit has a successful push
+CI run with an unexpired artifact, configure a [trusted publisher](https://docs.npmjs.com/trusted-publishers/)
+on the existing npm package:
+
+- Provider: GitHub Actions
+- Owner: `Hanhanawa`; repository: `wear-m3e-vue`
+- Workflow filename: `npm-stage.yml`
+- Environment: leave blank
+- Allowed actions: staging only; do not enable direct publishing or dist-tags
+
+Do not create a new trust well before the first staging attempt: npm documents
+a two-day window for validating a new trust. An npm login and 2FA may be needed
+to set up the trust; runners do not use a long-lived npm token.
+
+Run **Stage npm package** from `main` and enter the CI run ID for the same
+commit. Leave **stage** unchecked to verify without contacting npm to stage a
+package. Run again with **stage** checked only when ready to submit the verified
+archive. The workflow rejects PR runs, older commits, failed runs, and invalid
+archives. It never approves a staged version or updates dist-tags. Review and
+approve separately as an authorized npm maintainer with 2FA.

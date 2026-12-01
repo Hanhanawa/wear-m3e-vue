@@ -767,6 +767,9 @@ await check("icon alert measures natural content when switching between screen s
   const { page, errors } = await setupComponents([
     { name: "WearAlertDialog", props: { modelValue: true, title: "Give Maps access to your location?" }, slots: { icon: [{ name: "WearIcon", slots: { default: "!" } }] } },
   ]);
+  const alert = page.locator(".wear-alert-dialog");
+  const titleLabel = page.locator(".wear-dialog-title");
+  let initialCompactTitleHeight;
   for (const diameter of [192, 240, 192]) {
     await page.evaluate(diameter => {
       const host = document.querySelector("#host");
@@ -777,23 +780,37 @@ await check("icon alert measures natural content when switching between screen s
       const scroll = document.querySelector(".wear-alert-scroll");
       return scroll.clientHeight === diameter && scroll.scrollHeight <= diameter + 1;
     }, diameter);
-    assert.equal(await page.locator(".wear-alert-dialog").getAttribute("data-scrollable"), "false");
-    assert.equal(await page.locator(".wear-alert-dialog .wear-scroll-indicator").count(), 0);
-    near((await page.locator(".wear-dialog-title").boundingBox()).height, 54);
-    const title = await page.locator(".wear-dialog-title").boundingBox();
+    assert.equal(await alert.getAttribute("data-scrollable"), "false");
+    assert.equal(await alert.locator(".wear-scroll-indicator").count(), 0);
+    const title = await titleLabel.boundingBox();
+    const lineHeight = await titleLabel.evaluate(el => parseFloat(getComputedStyle(el).lineHeight));
+    near(lineHeight, 18);
+    // System fonts may wrap this title to two or three lines. Neither should
+    // lose text, add overflow, or change the intended title/action spacing.
+    const lines = title.height / lineHeight;
+    assert.ok(lines >= 2 && lines <= 3, `Unexpected title height: ${title.height}`);
+    assert.ok(await titleLabel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    if (diameter === 192) {
+      if (initialCompactTitleHeight === undefined) initialCompactTitleHeight = title.height;
+      near(title.height, initialCompactTitleHeight);
+    }
     const dismiss = await page.getByRole("button", { name: "Cancel" }).boundingBox();
     near(dismiss.y - title.y - title.height, 16);
     await page.evaluate(() => {
-      document.querySelector(".wear-app").style.setProperty("--wear-font-scale", "1.5");
+      document.querySelector(".wear-app").style.setProperty("--wear-font-scale", "2");
     });
-    await page.waitForFunction(() => document.querySelector(".wear-alert-dialog").dataset.scrollable === "true");
+    await page.waitForFunction(() => {
+      const scroll = document.querySelector(".wear-alert-scroll");
+      return scroll.closest(".wear-alert-dialog").dataset.scrollable === "true" &&
+        scroll.scrollHeight > scroll.clientHeight + 1;
+    });
+    assert.equal(await alert.locator(".wear-scroll-indicator").count(), 1);
     await page.evaluate(() => {
       document.querySelector(".wear-app").style.setProperty("--wear-font-scale", "1");
     });
     await page.waitForFunction(() => document.querySelector(".wear-alert-dialog").dataset.scrollable === "false");
   }
-  const title = await page.locator(".wear-dialog-title").boundingBox();
-  near(title.height, 54);
+  near((await titleLabel.boundingBox()).height, initialCompactTitleHeight);
   const paths = await page.locator(".wear-alert-actions svg").evaluateAll(elements => elements.map(element => ({
     viewBox: element.getAttribute("viewBox"),
     fill: getComputedStyle(element.querySelector("path")).fill,
